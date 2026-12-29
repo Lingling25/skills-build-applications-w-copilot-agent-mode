@@ -104,8 +104,35 @@ export async function getLeaderboard() {
   }));
 }
 
-export async function suggestWorkouts(_userEmail: string) {
-  return Workout.find().limit(1).lean();
+export async function suggestWorkouts(userEmail: string) {
+  const user = await User.findOne({ email: userEmail.trim().toLowerCase() }).lean();
+  if (!user) {
+    throw Object.assign(new Error('User not found'), { status: 404 });
+  }
+
+  const [recentActivity, workouts] = await Promise.all([
+    Activity.findOne({ user: user._id }).sort({ occurredAt: -1 }).lean(),
+    Workout.find().lean(),
+  ]);
+  const normalize = (value: string) => value.trim().toLowerCase();
+  const goalFocus = normalize(user.fitnessGoal);
+  const activityType = recentActivity ? normalize(recentActivity.type) : undefined;
+  const activityFocus = activityType === 'run' || activityType === 'cycle' ? 'endurance' : activityType;
+  const goalWorkouts = workouts.filter((workout) => normalize(workout.focus) === goalFocus);
+  const activityWorkouts = activityFocus
+    ? workouts.filter((workout) => normalize(workout.focus) === activityFocus)
+    : [];
+  const recommendations = goalWorkouts.length > 0 ? goalWorkouts : activityWorkouts;
+
+  if (recommendations.length === 0) return [];
+
+  const reason = goalWorkouts.length > 0
+    ? recentActivity && activityFocus === goalFocus
+      ? `Matches your ${user.fitnessGoal} goal and recent ${recentActivity.type} activity.`
+      : `Matches your ${user.fitnessGoal} goal.`
+    : `Matches your recent ${recentActivity?.type} activity.`;
+
+  return recommendations.map((workout) => ({ ...workout, reason }));
 }
 
 export { User };
