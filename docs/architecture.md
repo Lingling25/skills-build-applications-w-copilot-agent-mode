@@ -28,8 +28,6 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
-
 - Presentation tier decision: Keep route components responsible for rendering and UI states, and put URL construction and fetch/error handling in the shared `src/api/client.ts`. Use the existing React Router/Vite setup, relative `/api` paths, and accessible loading, empty, success, and error states.
 - Logic tier decision: Keep HTTP parsing and response codes in Express routes and place reusable business behavior in explicit service functions. Validate request fields and ObjectId syntax before querying; return deliberate 4xx responses for invalid or missing references rather than exposing Mongoose cast errors.
 - Data tier decision: Define required fields, sensible defaults, and field constraints in Mongoose schemas. Keep persistence in models/services and seed stable demo fixtures with upserts; do not clear collections, and remove a moved demo user's membership from its previous team.
@@ -38,17 +36,25 @@ Record your plan here before editing code.
 - Leaderboard approach: Aggregate activity points by team, include each team's name, sort by total points descending, and assign 1-based ranks in the returned result.
 - Workout suggestions approach: Find the user by the requested email or return a deliberate 4xx. Select a workout matching the user's goal or recent activity pattern, prioritize the best match, and include a reason that explains the recommendation.
 
+### Smallest safe implementation order
+
+1. Implement schema constraints and defaults, preserving the passing seed/idempotency behavior; run the data contract tests.
+2. Implement and validate backend behavior: activity creation/listing and team creation/listing, followed by leaderboard aggregation and personalized workout suggestions; run the API contract tests.
+3. Implement the shared frontend API client, then wire route rendering and accessible loading, empty, and error states; run the frontend contract tests.
+4. Run both production builds to catch backend TypeScript and frontend TypeScript/Vite integration issues.
+
 ## Test plan
 
-Record the commands you run and what each failure means.
+Baseline results observed before implementation:
 
-- Baseline commands run:
-  - `npm run test:data --prefix octofit-tracker/backend` — 4 failed, 1 passed. Failures show missing required-field validation/defaults in the user, team, activity, and workout models; the seed/idempotency contract passed.
-  - `npm run test:api --prefix octofit-tracker/backend` — 4 failed. Activity and team POSTs returned 501 instead of validating requests; the leaderboard returned no entries; workout suggestions selected a workout that did not match the user's goal/activity.
-  - `npm test --prefix octofit-tracker/frontend` — 15 failed. Route data was not rendered, the workout endpoint was not requested as specified, and loading, empty, or accessible error states were missing across the routes.
-- Verification commands to rerun after implementation:
-  - `npm run test:data --prefix octofit-tracker/backend` — checks schema constraints/defaults and safe, repeatable demo seeding.
-  - `npm run test:api --prefix octofit-tracker/backend` — checks API responses, validation, activity persistence, ranking, and personalized workout suggestions.
-  - `npm test --prefix octofit-tracker/frontend` — checks route rendering, API requests, and accessible loading, empty, and failure states.
-  - `npm run build --prefix octofit-tracker/backend` — checks backend TypeScript compilation.
-  - `npm run build --prefix octofit-tracker/frontend` — checks frontend TypeScript compilation and Vite production build.
+- `npm run test:data --prefix octofit-tracker/backend` — 4 failed, 1 passed. Failures indicate missing required-field validation/defaults in the user, team, activity, and workout models; the seed/idempotency contract passed.
+- `npm run test:api --prefix octofit-tracker/backend` — 4 failed. Activity and team POSTs returned 501 instead of validating requests; the leaderboard returned no entries; workout suggestions did not match the user's goal/activity.
+- `npm test --prefix octofit-tracker/frontend -- --run` — 15 failed. Route data was not rendered, the workout endpoint was not requested as specified, and loading, empty, or accessible error states were missing across the routes.
+
+Run these checks in implementation order and record the results:
+
+- `npm run test:data --prefix octofit-tracker/backend` — checks schema constraints/defaults and safe, repeatable demo seeding.
+- `npm run test:api --prefix octofit-tracker/backend` — checks API responses, validation, activity persistence, ranking, and personalized workout suggestions.
+- `npm test --prefix octofit-tracker/frontend -- --run` — checks route rendering, API requests, and accessible loading, empty, and failure states.
+- `npm run build --prefix octofit-tracker/backend` — checks backend TypeScript compilation.
+- `npm run build --prefix octofit-tracker/frontend` — checks frontend TypeScript compilation and Vite production build.
