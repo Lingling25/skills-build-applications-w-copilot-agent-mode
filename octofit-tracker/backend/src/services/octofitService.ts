@@ -42,8 +42,40 @@ export async function listTeams() {
   return Team.find().lean();
 }
 
-export async function createTeam(_input: unknown) {
-  throw Object.assign(new Error('Team validation is not implemented yet'), { status: 501 });
+export async function createTeam(input: unknown) {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    throw Object.assign(new Error('Team request must be an object'), { status: 400 });
+  }
+
+  const { name, mascot, members } = input as Record<string, unknown>;
+  if (typeof name !== 'string' || name.trim().length === 0) {
+    throw Object.assign(new Error('Team name is required'), { status: 400 });
+  }
+  if (typeof mascot !== 'string' || mascot.trim().length === 0) {
+    throw Object.assign(new Error('Team mascot is required'), { status: 400 });
+  }
+
+  const memberIds: string[] = [];
+  if (members !== undefined) {
+    if (!Array.isArray(members)) {
+      throw Object.assign(new Error('Team members must be an array of user IDs'), { status: 400 });
+    }
+    for (const memberId of members) {
+      if (typeof memberId !== 'string' || !/^[a-f\d]{24}$/i.test(memberId)) {
+        throw Object.assign(new Error('Team members must be valid user IDs'), { status: 400 });
+      }
+      if (!memberIds.includes(memberId)) memberIds.push(memberId);
+    }
+  }
+
+  if (memberIds.length > 0) {
+    const existingMembers = await User.find({ _id: { $in: memberIds } }).select('_id').lean();
+    if (existingMembers.length !== memberIds.length) {
+      throw Object.assign(new Error('One or more team members were not found'), { status: 404 });
+    }
+  }
+
+  return Team.create({ name: name.trim(), mascot: mascot.trim(), members: memberIds });
 }
 
 export async function getLeaderboard() {
